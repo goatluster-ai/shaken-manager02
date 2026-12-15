@@ -58,7 +58,16 @@ button{cursor:pointer}button:disabled{opacity:.5}
  <div class="field"><label>型式</label><input id="vType"></div>
  <div class="field"><label>初度登録年月</label><input id="vFirst" placeholder="例：令和2年5月"></div>
  <div class="field"><label>車検満了日</label><input id="vExpiry" type="date"></div>
- <div class="field wide"><label>QR読み取り原文</label><textarea id="vQr" placeholder="QRコードから読み取った文字列を保存"></textarea></div>
+ <div class="field wide"><label>車検証QRコード</label>
+ <div class="actions" style="margin:0 0 8px"><button type="button" class="btn primary" onclick="startQrScanner()">📷 QRコードをカメラで読み取る</button></div>
+ <div id="qrScanner" class="hidden" style="margin:8px 0;padding:10px;background:#eef4f8;border-radius:10px">
+  <video id="qrVideo" playsinline muted style="width:100%;max-height:300px;object-fit:cover;border-radius:8px;background:#172b3a"></video>
+  <p id="qrStatus" class="note">QRコードを枠内に映してください。</p>
+  <button type="button" class="btn" onclick="stopQrScanner()">カメラを閉じる</button>
+ </div>
+ <label>読み取った文字列（必要なら手入力・修正できます）</label><textarea id="vQr" placeholder="QRコードを読み取ると、ここに文字列が入ります"></textarea>
+ <p class="note">カメラの使用を許可してください。読み取り機能は対応ブラウザで動作します。カメラを使わず文字列を貼り付けることもできます。</p>
+ </div>
  <div class="field wide"><label>メモ</label><textarea id="vMemo"></textarea></div>
  </div><div class="actions"><button class="btn primary" onclick="saveVehicle()">車両を保存</button><button class="btn" onclick="clearVehicle()">入力クリア</button></div></div>
  <div class="panel"><h2>車両一覧</h2><input id="vSearch" placeholder="ナンバー・車名・車台番号で検索" oninput="renderVehicles()"><div id="vehicleList"></div></div>
@@ -102,10 +111,26 @@ function renderVehicles(){let q=$('vSearch').value.toLowerCase();$('vehicleList'
 function renderAll(){renderCustomers();renderVehicles();$('vCustomer').innerHTML='<option value="">顧客を選択</option>'+db.customers.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');$('sVehicle').innerHTML='<option value="">車両を選択</option>'+db.vehicles.map(x=>`<option value="${x.id}">${esc(x.plate||x.model||'車両')} (${esc(db.customers.find(c=>c.id===x.customer)?.name||'')})</option>`).join('');$('counts').textContent=`顧客 ${db.customers.length} 件 ／ 車両 ${db.vehicles.length} 台 ／ 整備記録 ${db.services.length} 件`;
 let now=new Date();now.setHours(0,0,0,0);let limit=new Date(now);limit.setDate(limit.getDate()+90);let due=db.vehicles.filter(v=>v.expiry&&new Date(v.expiry+'T00:00:00')>=now&&new Date(v.expiry+'T00:00:00')<=limit);$('dueCount').textContent=due.length+' 台';$('dueList').innerHTML=due.map(v=>`<div class="item"><strong>${esc(v.plate||v.model)}</strong><div class="muted">${esc(db.customers.find(c=>c.id===v.customer)?.name||'')}・満了 ${esc(v.expiry)}</div></div>`).join('')||'<p class="muted">現在、該当車両はありません。</p>';
 $('serviceList').innerHTML=db.services.map(s=>{let v=db.vehicles.find(x=>x.id===s.vehicle);return `<div class="item"><strong>${esc(v?.plate||v?.model||'削除済み車両')}　${esc(s.date)}</strong><div class="muted">${esc(s.work)}　${esc(s.odo)} km　${esc(s.cost)} 円</div><button class="btn" onclick="delService('${s.id}')">削除</button></div>`}).join('')||'<p class="muted">整備記録はありません。</p>'}
+let qrStream=null, qrTimer=null, qrDetector=null;
+async function startQrScanner(){
+ const panel=$('qrScanner'),video=$('qrVideo'),status=$('qrStatus');
+ if(!window.isSecureContext || !navigator.mediaDevices?.getUserMedia){alert('このページではカメラを利用できません。HTTPSのURLをChromeで開いてください。');return}
+ if(!('BarcodeDetector' in window)){alert('このChromeではQRコード読み取り機能に対応していません。Chromeを最新版に更新してお試しください。QR文字列の手入力・貼り付けは引き続き使えます。');return}
+ try{
+  const formats=await BarcodeDetector.getSupportedFormats();
+  if(!formats.includes('qr_code')){alert('このブラウザはQRコード形式に対応していません。');return}
+  qrDetector=new BarcodeDetector({formats:['qr_code']});
+  qrStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}});
+  video.srcObject=qrStream;panel.classList.remove('hidden');status.textContent='QRコードをカメラに映してください。';await video.play();
+  const scan=async()=>{if(!qrStream)return;try{if(video.readyState>=2){const codes=await qrDetector.detect(video);if(codes.length&&codes[0].rawValue){$('vQr').value=codes[0].rawValue;status.textContent='読み取りました。車両を保存してください。';stopQrScanner();$('vQr').focus();return}}}catch(e){}qrTimer=setTimeout(scan,250)};
+  scan();
+ }catch(e){stopQrScanner();alert(e.name==='NotAllowedError'?'カメラの使用が許可されていません。Chromeのサイト設定でカメラを許可してください。':'カメラを起動できませんでした。カメラの使用許可を確認してください。')}
+}
+function stopQrScanner(){if(qrTimer)clearTimeout(qrTimer);qrTimer=null;if(qrStream){qrStream.getTracks().forEach(t=>t.stop());qrStream=null}$('qrVideo').srcObject=null;$('qrScanner').classList.add('hidden')}
 function copyQrToVehicle(){$('vQr').value=$('qrText').value;document.querySelector('[data-tab="vehicles"]').click();$('vQr').focus()}
 
 function exportData(){let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='shaken-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(a.href)}
 function importData(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!Array.isArray(x.customers)||!Array.isArray(x.vehicles)||!Array.isArray(x.services))throw Error();if(confirm('現在のデータをバックアップ内容で置き換えますか？')){db=x;persist();alert('読み込みました')}}catch(err){alert('バックアップファイルを読み込めませんでした')}};r.readAsText(f)}
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));load();renderAll();
+window.addEventListener('pagehide',stopQrScanner);if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));load();renderAll();
 </script>
 </body></html>
