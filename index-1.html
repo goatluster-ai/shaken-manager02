@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>車検・整備管理</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif;color:#202b36;background:#f4f7fa}
+*{box-sizing:border-box}body{margin:0}header{background:#174f78;color:white;padding:18px 16px}
+h1{font-size:20px;margin:0 0 5px}header p{margin:0;font-size:12px;opacity:.9}
+main{max-width:900px;margin:auto;padding:12px}
+nav{display:flex;gap:7px;overflow:auto;padding:8px 0}
+nav button,.btn{border:0;border-radius:9px;padding:11px 13px;background:#e2ebf2;color:#173d59;font-weight:650;white-space:nowrap}
+nav button.active,.primary{background:#176a9b;color:#fff}
+.panel{background:#fff;border-radius:13px;padding:15px;margin:9px 0;box-shadow:0 1px 5px #102b4014}
+h2{font-size:17px;margin:0 0 12px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+label{font-size:12px;color:#506170;display:block;margin-bottom:4px}
+input,select,textarea{width:100%;border:1px solid #cbd5de;border-radius:8px;padding:11px;font:inherit;background:white}
+textarea{min-height:78px}.field{min-width:0}.wide{grid-column:1/-1}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.item{padding:12px 0;border-bottom:1px solid #e7edf1}.item:last-child{border:0}
+.item strong{display:block}.muted{color:#667784;font-size:12px}.tag{display:inline-block;background:#fff0cf;color:#805600;padding:3px 7px;border-radius:20px;font-size:11px}
+.stat{font-size:26px;font-weight:750;color:#176a9b}.hidden{display:none}
+.note{font-size:12px;color:#586a78;line-height:1.6}
+button{cursor:pointer}button:disabled{opacity:.5}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.wide{grid-column:auto}}
+</style>
+</head>
+<body>
+<header><h1>車検・整備 顧客管理</h1><p>スマートフォン用・端末内保存版</p></header>
+<main>
+<nav>
+<button class="active" data-tab="home">ホーム</button><button data-tab="customers">顧客</button>
+<button data-tab="vehicles">車両</button><button data-tab="service">整備記録</button>
+<button data-tab="qr">QR入力</button><button data-tab="backup">バックアップ</button>
+</nav>
+<section id="home" class="tab">
+ <div class="panel"><h2>車検案内対象（満了90日前以内）</h2><div class="stat" id="dueCount">0 台</div><div class="muted">今日から90日以内に車検満了を迎える車両</div><div id="dueList"></div></div>
+ <div class="panel"><h2>登録状況</h2><div id="counts" class="muted"></div></div>
+ <div class="panel note">入力した情報は、このスマホのChrome内に保存されます。アプリのデータ消去・ブラウザ変更・端末変更で消える場合があります。定期的に「バックアップ」から保存してください。</div>
+</section>
+<section id="customers" class="tab hidden">
+ <div class="panel"><h2>顧客登録・編集</h2><input type="hidden" id="cId"><div class="grid">
+ <div class="field"><label>氏名・会社名 *</label><input id="cName" autocomplete="name"></div>
+ <div class="field"><label>電話番号</label><input id="cPhone" type="tel"></div>
+ <div class="field wide"><label>住所</label><input id="cAddress"></div>
+ <div class="field wide"><label>メモ</label><textarea id="cMemo"></textarea></div></div>
+ <div class="actions"><button class="btn primary" onclick="saveCustomer()">顧客を保存</button><button class="btn" onclick="clearCustomer()">入力クリア</button></div></div>
+ <div class="panel"><h2>顧客一覧</h2><input id="cSearch" placeholder="名前・電話番号で検索" oninput="renderCustomers()"><div id="customerList"></div></div>
+</section>
+<section id="vehicles" class="tab hidden">
+ <div class="panel"><h2>車両登録・編集</h2><input type="hidden" id="vId">
+ <div class="panel" style="background:#eef6fb;box-shadow:none;margin:0 0 12px;padding:12px">
+  <strong>車検証を撮影して自動入力</strong>
+  <p class="note">紙の車検証・電子車検証の券面を撮影してください。文字を読み取って入力欄に反映します。読み取り結果は必ず確認してください。</p>
+  <input id="certPhoto" type="file" accept="image/*" capture="environment">
+  <div class="actions"><button type="button" class="btn primary" onclick="readCertificatePhoto()">写真から7項目を読み取る</button></div>
+  <div id="ocrStatus" class="muted" aria-live="polite"></div>
+ </div>
+ <div class="grid">
+ <div class="field"><label>所有者（顧客） *</label><select id="vCustomer"></select></div>
+ <div class="field"><label>車種区分</label><select id="vClass"><option>普通自動車</option><option>軽自動車</option><option>その他</option></select></div>
+ <div class="field"><label>登録番号（ナンバー）</label><input id="vPlate" placeholder="例：沖縄 500 あ 12-34"></div>
+ <div class="field"><label>車名</label><input id="vModel"></div>
+ <div class="field"><label>車台番号</label><input id="vChassis"></div>
+ <div class="field"><label>型式</label><input id="vType"></div>
+ <div class="field"><label>類別区分番号</label><input id="vClassNo"></div>
+ <div class="field"><label>初度登録年月</label><input id="vFirst" placeholder="例：令和2年5月"></div>
+ <div class="field"><label>車検満了日</label><input id="vExpiry" type="date"></div>
+ <div class="field wide"><label>QR読み取り原文</label><textarea id="vQr" placeholder="QRコードから読み取った文字列を保存"></textarea></div>
+ <div class="field wide"><label>メモ</label><textarea id="vMemo"></textarea></div>
+ </div><div class="actions"><button class="btn primary" onclick="saveVehicle()">車両を保存</button><button class="btn" onclick="clearVehicle()">入力クリア</button></div></div>
+ <div class="panel"><h2>車両一覧</h2><input id="vSearch" placeholder="ナンバー・車名・車台番号で検索" oninput="renderVehicles()"><div id="vehicleList"></div></div>
+</section>
+<section id="service" class="tab hidden">
+ <div class="panel"><h2>整備記録</h2><div class="grid">
+ <div class="field wide"><label>対象車両</label><select id="sVehicle"></select></div>
+ <div class="field"><label>作業日</label><input id="sDate" type="date"></div>
+ <div class="field"><label>走行距離（km）</label><input id="sOdo" type="number"></div>
+ <div class="field wide"><label>作業内容</label><textarea id="sWork"></textarea></div>
+ <div class="field"><label>金額</label><input id="sCost" type="number"></div>
+ <div class="field"><label>次回メモ</label><input id="sNext"></div>
+ </div><div class="actions"><button class="btn primary" onclick="saveService()">整備記録を保存</button></div></div>
+ <div class="panel"><h2>整備履歴</h2><div id="serviceList"></div></div>
+</section>
+<section id="qr" class="tab hidden">
+ <div class="panel"><h2>車検証QRコード</h2>
+ <p class="note">カメラ読み取りはChrome・端末の対応状況と、このページを開いた方法によって利用できない場合があります。その場合はQRリーダーで読み取った文字列を下欄に貼り付けて保存できます。読み取り文字列から項目を推測して自動登録はしません。</p>
+ <div class="actions"><button class="btn primary" onclick="startScan()">カメラでQRを読み取る</button><button class="btn" onclick="stopScan()">カメラ停止</button></div>
+ <video id="video" class="hidden" playsinline style="width:100%;max-height:280px;margin-top:10px;background:#111;border-radius:10px"></video><div id="scanStatus" class="muted"></div>
+ <label style="margin-top:12px">読み取ったQR文字列</label><textarea id="qrText" placeholder="QRコードの文字列を貼り付け"></textarea>
+ <div class="actions"><button class="btn primary" onclick="copyQrToVehicle()">車両入力欄へ反映</button><button class="btn" onclick="document.getElementById('qrText').value=''">消去</button></div>
+ </div>
+</section>
+<section id="backup" class="tab hidden">
+ <div class="panel"><h2>データのバックアップ</h2><p class="note">登録データをJSONファイルとして保存できます。端末の故障・機種変更に備え、定期的に保存してください。バックアップには顧客の個人情報が含まれます。安全な場所で管理してください。</p>
+ <div class="actions"><button class="btn primary" onclick="exportData()">バックアップを書き出す</button><label class="btn">バックアップを読み込む<input type="file" accept="application/json" onchange="importData(event)" style="display:none"></label></div></div>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let db={customers:[],vehicles:[],services:[]};
+function load(){try{db=JSON.parse(localStorage.getItem('shakenDB')||'{"customers":[],"vehicles":[],"services":[]}')}catch(e){db={customers:[],vehicles:[],services:[]}}}
+function persist(){localStorage.setItem('shakenDB',JSON.stringify(db));renderAll()}
+function id(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab));renderAll()});
+function saveCustomer(){let name=$('cName').value.trim();if(!name)return alert('氏名・会社名を入力してください');let x={id:$('cId').value||id(),name,phone:$('cPhone').value,address:$('cAddress').value,memo:$('cMemo').value};let i=db.customers.findIndex(a=>a.id===x.id);if(i<0)db.customers.push(x);else db.customers[i]=x;clearCustomer();persist()}
+function clearCustomer(){['cId','cName','cPhone','cAddress','cMemo'].forEach(k=>$(k).value='')}
+function editCustomer(k){let x=db.customers.find(a=>a.id===k);if(!x)return;$('cId').value=x.id;$('cName').value=x.name;$('cPhone').value=x.phone;$('cAddress').value=x.address;$('cMemo').value=x.memo;window.scrollTo(0,0)}
+function delCustomer(k){if(confirm('この顧客を削除しますか？')){db.customers=db.customers.filter(x=>x.id!==k);persist()}}
+function saveVehicle(){if(!$('vCustomer').value)return alert('所有者を選択してください');let x={id:$('vId').value||id(),customer:$('vCustomer').value,cls:$('vClass').value,plate:$('vPlate').value,model:$('vModel').value,chassis:$('vChassis').value,type:$('vType').value,classNo:$('vClassNo').value,first:$('vFirst').value,expiry:$('vExpiry').value,qr:$('vQr').value,memo:$('vMemo').value};let i=db.vehicles.findIndex(a=>a.id===x.id);if(i<0)db.vehicles.push(x);else db.vehicles[i]=x;clearVehicle();persist()}
+function clearVehicle(){['vId','vPlate','vModel','vChassis','vType','vClassNo','vFirst','vExpiry','vQr','vMemo'].forEach(k=>$(k).value='');$('vCustomer').value=''}
+function editVehicle(k){let x=db.vehicles.find(a=>a.id===k);if(!x)return;$('vId').value=x.id;['customer:vCustomer','cls:vClass','plate:vPlate','model:vModel','chassis:vChassis','type:vType','classNo:vClassNo','first:vFirst','expiry:vExpiry','qr:vQr','memo:vMemo'].forEach(p=>{let [a,b]=p.split(':');$(b).value=x[a]||''});window.scrollTo(0,0)}
+function delVehicle(k){if(confirm('この車両を削除しますか？')){db.vehicles=db.vehicles.filter(x=>x.id!==k);persist()}}
+function saveService(){if(!$('sVehicle').value)return alert('対象車両を選択してください');db.services.unshift({id:id(),vehicle:$('sVehicle').value,date:$('sDate').value,odo:$('sOdo').value,work:$('sWork').value,cost:$('sCost').value,next:$('sNext').value});['sOdo','sWork','sCost','sNext'].forEach(k=>$(k).value='');persist()}
+function delService(k){if(confirm('この整備記録を削除しますか？')){db.services=db.services.filter(x=>x.id!==k);persist()}}
+function renderCustomers(){let q=$('cSearch').value.toLowerCase();$('customerList').innerHTML=db.customers.filter(x=>(x.name+x.phone).toLowerCase().includes(q)).map(x=>`<div class="item"><strong>${esc(x.name)}</strong><div class="muted">${esc(x.phone)}　${esc(x.address)}</div><div class="actions"><button class="btn" onclick="editCustomer('${x.id}')">編集</button><button class="btn" onclick="delCustomer('${x.id}')">削除</button></div></div>`).join('')||'<p class="muted">登録された顧客はありません。</p>'}
+function renderVehicles(){let q=$('vSearch').value.toLowerCase();$('vehicleList').innerHTML=db.vehicles.filter(x=>(x.plate+x.model+x.chassis).toLowerCase().includes(q)).map(x=>{let c=db.customers.find(a=>a.id===x.customer);return `<div class="item"><strong>${esc(x.plate||'ナンバー未入力')}　${esc(x.model)}</strong><div class="muted">${esc(c?.name||'顧客未設定')}・${esc(x.cls)}・満了日 ${esc(x.expiry||'未登録')}</div><div class="actions"><button class="btn" onclick="editVehicle('${x.id}')">編集</button><button class="btn" onclick="delVehicle('${x.id}')">削除</button></div></div>`}).join('')||'<p class="muted">登録された車両はありません。</p>'}
+function renderAll(){renderCustomers();renderVehicles();$('vCustomer').innerHTML='<option value="">顧客を選択</option>'+db.customers.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');$('sVehicle').innerHTML='<option value="">車両を選択</option>'+db.vehicles.map(x=>`<option value="${x.id}">${esc(x.plate||x.model||'車両')} (${esc(db.customers.find(c=>c.id===x.customer)?.name||'')})</option>`).join('');$('counts').textContent=`顧客 ${db.customers.length} 件 ／ 車両 ${db.vehicles.length} 台 ／ 整備記録 ${db.services.length} 件`;
+let now=new Date();now.setHours(0,0,0,0);let limit=new Date(now);limit.setDate(limit.getDate()+90);let due=db.vehicles.filter(v=>v.expiry&&new Date(v.expiry+'T00:00:00')>=now&&new Date(v.expiry+'T00:00:00')<=limit);$('dueCount').textContent=due.length+' 台';$('dueList').innerHTML=due.map(v=>`<div class="item"><strong>${esc(v.plate||v.model)}</strong><div class="muted">${esc(db.customers.find(c=>c.id===v.customer)?.name||'')}・満了 ${esc(v.expiry)}</div></div>`).join('')||'<p class="muted">現在、該当車両はありません。</p>';
+$('serviceList').innerHTML=db.services.map(s=>{let v=db.vehicles.find(x=>x.id===s.vehicle);return `<div class="item"><strong>${esc(v?.plate||v?.model||'削除済み車両')}　${esc(s.date)}</strong><div class="muted">${esc(s.work)}　${esc(s.odo)} km　${esc(s.cost)} 円</div><button class="btn" onclick="delService('${s.id}')">削除</button></div>`}).join('')||'<p class="muted">整備記録はありません。</p>'}
+function copyQrToVehicle(){$('vQr').value=$('qrText').value;document.querySelector('[data-tab="vehicles"]').click();$('vQr').focus()}
+let stream=null,scanTimer=null;
+async function startScan(){if(!('BarcodeDetector'in window)){ $('scanStatus').textContent='この環境ではカメラQR読み取りに対応していません。QRリーダーの文字列を下欄に貼り付けてください。';return}try{let det=new BarcodeDetector({formats:['qr_code']});stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});$('video').srcObject=stream;$('video').classList.remove('hidden');await $('video').play();$('scanStatus').textContent='QRコードをカメラに映してください';let tick=async()=>{if(!stream)return;try{let codes=await det.detect($('video'));if(codes.length){$('qrText').value=codes[0].rawValue;$('scanStatus').textContent='読み取りました';stopScan();return}}catch(e){}scanTimer=setTimeout(tick,500)};tick()}catch(e){$('scanStatus').textContent='カメラを起動できませんでした。Chromeのカメラ許可、またはHTTPSで開いているか確認してください。QRリーダーからの貼り付けも利用できます。'}}
+function stopScan(){if(scanTimer)clearTimeout(scanTimer);scanTimer=null;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('video').classList.add('hidden')}
+
+async function readCertificatePhoto(){
+ const file=$('certPhoto').files[0];
+ if(!file){alert('先に車検証の写真を選んでください');return}
+ if(!window.Tesseract){$('ocrStatus').textContent='文字読み取り機能を読み込めません。通信状態を確認して再読み込みしてください。';return}
+ $('ocrStatus').textContent='写真を読み取っています。少しお待ちください…';
+ try{
+  const result=await Tesseract.recognize(file,'jpn+eng',{logger:m=>{if(m.status==='recognizing text')$('ocrStatus').textContent='文字を読み取り中… '+Math.round((m.progress||0)*100)+'%'}});
+  const raw=result.data.text||''; const lines=raw.split(/\r?\n/).map(x=>x.replace(/[：:]/g,' ').trim()).filter(Boolean);
+  const find=(labels)=>{for(let i=0;i<lines.length;i++){let line=lines[i];for(const label of labels){let at=line.indexOf(label);if(at>=0){let v=line.slice(at+label.length).replace(/^[\s　|]+/,'').trim();if(v.length>1)return v; if(lines[i+1])return lines[i+1].trim();}}}return ''};
+  const put=(id,val)=>{if(val)$(id).value=val.replace(/[|]/g,' ').trim()};
+  put('vPlate',find(['自動車登録番号又は車両番号','登録番号','車両番号']));
+  put('vChassis',find(['車台番号']));
+  put('vClassNo',find(['類別区分番号']));
+  put('vType',find(['型式']));
+  put('vModel',find(['車名']));
+  let expiry=find(['有効期間の満了する日','有効期間満了日','車検満了日']);
+  let first=find(['初度登録年月','初年度登録年月']);
+  const dateToISO=t=>{let m=t.match(/(令和|平成|昭和)?\s*(\d{1,2})[年\s./-]+(\d{1,2})月?([日\s./-]*(\d{1,2})日?)?/);if(!m)return '';let y=Number(m[2]);if(m[1])y+=m[1]==='令和'?2018:m[1]==='平成'?1988:1925;else if(y<100)return '';return `${y}-${String(Number(m[3])).padStart(2,'0')}-${String(Number(m[5]||1)).padStart(2,'0')}`};
+  let iso=dateToISO(expiry);if(iso)$('vExpiry').value=iso;
+  if(first)put('vFirst',first);
+  $('vQr').value=raw;
+  $('ocrStatus').textContent='読み取り完了。入力欄を確認し、間違いがあれば直してから「車両を保存」を押してください。';
+  if(!raw.trim())$('ocrStatus').textContent='文字を読み取れませんでした。明るい場所で、車検証全体が入るように撮り直してください。';
+ }catch(e){$('ocrStatus').textContent='読み取りに失敗しました。通信状態を確認して、もう一度お試しください。'}
+}
+
+function exportData(){let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='shaken-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(a.href)}
+function importData(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!Array.isArray(x.customers)||!Array.isArray(x.vehicles)||!Array.isArray(x.services))throw Error();if(confirm('現在のデータをバックアップ内容で置き換えますか？')){db=x;persist();alert('読み込みました')}}catch(err){alert('バックアップファイルを読み込めませんでした')}};r.readAsText(f)}
+load();renderAll();
+</script>
+</body></html>
